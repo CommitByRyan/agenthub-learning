@@ -19,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_BASE_PATH: /agenthub-learning/
-      VITE_ONEDAY_APP_ID: ${{ vars.VITE_ONEDAY_APP_ID }}
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-      VITE_SUPABASE_AUTH_STORAGE_KEY: ${{ vars.VITE_SUPABASE_AUTH_STORAGE_KEY }}
+      VITE_ONEDAY_APP_ID: ${{ secrets.VITE_ONEDAY_APP_ID }}
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_AUTH_STORAGE_KEY: ${{ secrets.VITE_SUPABASE_AUTH_STORAGE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
