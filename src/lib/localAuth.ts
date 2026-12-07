@@ -7,7 +7,8 @@ interface StoredAccount {
   channel: AuthChannel;
   credential: string;
   username: string;
-  passwordHash: string;
+  passwordSalt: string;
+  passwordDigest: string;
   createdAt: string;
 }
 
@@ -19,7 +20,8 @@ interface StoredSession {
 interface PendingCode {
   credential: string;
   username: string;
-  passwordHash: string;
+  passwordSalt: string;
+  passwordDigest: string;
   code: string;
   expiresAt: number;
   sentAt: number;
@@ -68,12 +70,29 @@ function makeId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const encoded = new TextEncoder().encode(`agenthub:${password}`);
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function hashPassword(password: string, salt: string): Promise<string> {
+  const encoded = new TextEncoder().encode(`agenthub:${salt}:${password}`);
   const digest = await window.crypto.subtle.digest("SHA-256", encoded);
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+async function createPasswordRecord(password: string): Promise<{
+  passwordSalt: string;
+  passwordDigest: string;
+}> {
+  const passwordSalt = randomHex(16);
+  const passwordDigest = await hashPassword(password, passwordSalt);
+  return { passwordSalt, passwordDigest };
 }
 
 function userFrom(account: StoredAccount): User {
@@ -149,7 +168,7 @@ export async function registerAccount(options: {
     channel: options.channel,
     credential,
     username,
-    passwordHash: await hashPassword(options.password),
+    ...(await createPasswordRecord(options.password)),
     createdAt: new Date().toISOString(),
   };
   writeJson(ACCOUNTS_KEY, [...list, account]);
@@ -162,11 +181,10 @@ export async function loginAccount(options: {
   password: string;
 }): Promise<LocalAuthResult> {
   const credential = normalizeCredential(options.credential, options.channel);
-  const passwordHash = await hashPassword(options.password);
   const account = accounts().find(
     (item) => item.channel === options.channel && item.credential === credential
   );
-  if (!account || account.passwordHash !== passwordHash) {
+  if (!account || (await hashPassword(options.password, account.passwordSalt)) !== account.passwordDigest) {
     return localAuthResult(
       false,
       options.channel === "email" ? "邮箱或密码不正确" : "用户名或密码不正确"
@@ -198,7 +216,7 @@ export async function sendEmailCode(options: {
   const pending: PendingCode = {
     credential: email,
     username,
-    passwordHash: await hashPassword(options.password),
+    ...(await createPasswordRecord(options.password)),
     code: sixDigitCode(),
     expiresAt: now + options.codeTtlMs,
     sentAt: now,
@@ -228,7 +246,8 @@ export async function verifyEmailCode(code: string): Promise<LocalAuthResult> {
   const list = accounts();
   const target = list.find((item) => item.id === result.session?.user.id);
   if (target) {
-    target.passwordHash = pending.passwordHash;
+    target.passwordSalt = pending.passwordSalt;
+    target.passwordDigest = pending.passwordDigest;
     writeJson(ACCOUNTS_KEY, list);
   }
   try {
@@ -251,7 +270,9 @@ export async function resetPassword(options: {
   );
   if (!target) return localAuthResult(false, "账号不存在，请检查注册信息");
   if (options.password.length < 6) return localAuthResult(false, "密码至少 6 位");
-  target.passwordHash = await hashPassword(options.password);
+  const record = await createPasswordRecord(options.password);
+  target.passwordSalt = record.passwordSalt;
+  target.passwordDigest = record.passwordDigest;
   writeJson(ACCOUNTS_KEY, list);
   return localAuthResult(true, "密码已更新，请用新密码登录");
 }
