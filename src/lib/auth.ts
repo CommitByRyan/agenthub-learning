@@ -1,7 +1,7 @@
-// 账号体系：用户名 + 密码（Supabase Auth，虚拟邮箱 {username}@meoo.local 由内部处理）
+// 账号体系：用户名 + 密码（本机加密摘要存储，不依赖云端）
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/supabase/client";
+import { currentSession, loginAccount, registerAccount, signOut } from "@/lib/localAuth";
 
 let session: Session | null = null;
 const listeners = new Set<() => void>();
@@ -10,18 +10,24 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-// 模块加载即挂监听，全站共享一个 auth 订阅
-supabase.auth.getSession().then(({ data }) => {
-  session = data.session;
-  emit();
-});
-supabase.auth.onAuthStateChange((_event, next) => {
+function setSession(next: Session | null): void {
   session = next;
   emit();
-  // 登录/注册/恢复会话成功后统一触发学习数据同步
   if (next?.user) notifySignedIn(next.user.id);
   else notifySignedOut();
-});
+}
+
+if (typeof window !== "undefined") setSession(currentSession());
+
+function emitSession(next: Session | null): boolean {
+  setSession(next);
+  return true;
+}
+
+export async function signOutLocal(): Promise<void> {
+  signOut();
+  setSession(null);
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -57,7 +63,7 @@ export function useAuth() {
   };
 }
 
-/** 登录/注册成功后触发学习数据上云拉取 */
+/** 登录/注册成功后触发学习数据按账号载入 */
 const syncHandlers = new Set<(userId: string) => void>();
 export function onSignedIn(handler: (userId: string) => void): () => void {
   syncHandlers.add(handler);
@@ -67,7 +73,7 @@ export function notifySignedIn(userId: string) {
   syncHandlers.forEach((h) => h(userId));
 }
 
-/** 退出登录后清理云同步绑定，保证换账号能重新拉取 */
+/** 退出登录后清理账号绑定，保证换账号能重新载入 */
 const signOutHandlers = new Set<() => void>();
 export function onSignedOut(handler: () => void): () => void {
   signOutHandlers.add(handler);
@@ -107,45 +113,22 @@ export function useAuthForm(mode: AuthMode) {
     }
     setBusy(true);
     try {
-      const email = `${u}@meoo.local`;
-      if (mode === "register") {
-        const { data, error: err } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { data: { username: u } },
-        });
-        if (err) {
-          setError(/already|registered|exists/i.test(err.message) ? "该用户名已被注册" : err.message);
-          return false;
-        }
-        if (!data.session) {
-          const r = await supabase.auth.signInWithPassword({ email, password });
-          if (r.error) {
-            setError("注册成功，但自动登录失败，请手动登录");
-            return false;
-          }
-        }
-        setOk("注册成功，已自动登录");
-      } else {
-        const { data, error: err } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (err) {
-          setError(/invalid/i.test(err.message) ? "用户名或密码不正确" : err.message);
-          return false;
-        }
-        setOk("登录成功");
+      const result = mode === "register"
+        ? await registerAccount({ channel: "username", credential: u, username: u, password })
+        : await loginAccount({ channel: "username", credential: u, password });
+      if (!result.ok || !result.session) {
+        setError(result.message);
+        return false;
       }
-      setOk(mode === "register" ? "注册成功，已自动登录" : "登录成功");
-      return true;
+      setOk(result.message);
+      return emitSession(result.session);
     } finally {
       setBusy(false);
     }
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
+    await signOutLocal();
   }
 
   return { username, setUsername, password, setPassword, busy, error, ok, submit, signOut };

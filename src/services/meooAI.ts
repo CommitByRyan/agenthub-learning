@@ -1,5 +1,4 @@
 // 流式调用 agent-tutor Edge Function；模型目录带缓存兜底。
-import { projectUrlId, supabaseUrl } from "@/supabase/client";
 import { getSession } from "@/lib/auth";
 import {
   readCachedModelCatalog,
@@ -9,7 +8,7 @@ import {
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
-const FN_URL = `${supabaseUrl}/functions/v1/agent-tutor`;
+const FN_URL = "/api/agent-tutor";
 
 const FALLBACK_CATALOG: RuntimeModelCatalog = {
   models: ["qwen3.6-plus", "kimi-k2.5", "deepseek-v3.2"],
@@ -27,7 +26,6 @@ function storage(): Storage | undefined {
 async function authHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(projectUrlId ? { "OneDay-App-Id": projectUrlId } : {}),
   };
   const s = getSession();
   if (s) headers.Authorization = `Bearer ${s.access_token}`;

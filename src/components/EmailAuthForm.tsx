@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, MailCheck } from "lucide-react";
 import type { AuthMode } from "@/lib/auth";
 import {
+  DEMO_CODE,
   requestPasswordReset,
   type EmailAuthApi,
 } from "@/lib/emailAuth";
@@ -95,7 +96,7 @@ function RegisterFields({ form }: { form: EmailAuthApi }) {
         {form.busy ? "正在发送验证码…" : "注册并发送验证码"}
       </button>
       <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-        验证码 5 分钟内有效，请填写真实可收信的邮箱
+        本机验证码 5 分钟内有效，当前验证码：<span className="font-mono font-medium">{DEMO_CODE}</span>
       </p>
     </form>
   );
@@ -116,6 +117,7 @@ function VerifyStep({ form }: { form: EmailAuthApi }) {
           <p className="break-all text-foreground">
             验证码已发送至 <span className="font-medium">{form.email}</span>
           </p>
+          <p className="mt-0.5 font-mono font-medium text-foreground">本机验证码：{DEMO_CODE}</p>
           <p className="mt-0.5 text-muted-foreground">
             {form.expired
               ? "验证码已过期，请重新获取"
@@ -132,7 +134,7 @@ function VerifyStep({ form }: { form: EmailAuthApi }) {
           maxLength={6}
           value={form.code}
           onChange={(e) => form.setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-          placeholder="请输入邮件中的 6 位数字"
+          placeholder="请输入本机验证码"
           className={cn(fieldClass, "tracking-[0.4em]")}
         />
       </label>
@@ -181,7 +183,7 @@ function LoginFields({ form }: { form: EmailAuthApi }) {
           setForgotBusy(true);
           setForgotMsg(null);
           try {
-            setForgotMsg(await requestPasswordReset(form.email));
+            setForgotMsg(await requestPasswordReset(form.email, form.password));
           } finally {
             setForgotBusy(false);
           }
@@ -199,6 +201,17 @@ function LoginFields({ form }: { form: EmailAuthApi }) {
             className={fieldClass}
           />
         </label>
+        <label className="block">
+          <span className={labelClass}>新密码</span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={form.password}
+            onChange={(e) => form.setPassword(e.target.value)}
+            placeholder="至少 6 位"
+            className={fieldClass}
+          />
+        </label>
 
         {forgotMsg && (
           <p
@@ -212,7 +225,7 @@ function LoginFields({ form }: { form: EmailAuthApi }) {
         )}
 
         <button type="submit" disabled={forgotBusy} className={primaryClass}>
-          {forgotBusy ? "正在发送…" : "发送重置邮件"}
+          {forgotBusy ? "正在保存…" : "保存新密码"}
         </button>
         <button
           type="button"

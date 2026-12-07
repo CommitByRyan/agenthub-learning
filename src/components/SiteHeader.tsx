@@ -2,10 +2,9 @@ import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Check, LogOut, Menu, Search, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/lib/auth";
+import { signOutLocal, useAuth } from "@/lib/auth";
 import { openAuthModal } from "@/components/AuthModal";
 import { dueReviewCount, useLearning } from "@/lib/learningStore";
-import { supabase } from "@/supabase/client";
 
 const NAV = [
   { to: "/learning", label: "学习路径" },
@@ -75,15 +74,15 @@ export function SiteHeader() {
               <button
                 type="button"
                 onClick={() => setSynced(true)}
-                title="学习进度变更后自动上云，点击可查看同步状态"
+                title="学习进度变更后自动保存到本机，点击可查看状态"
                 className={cn(
                   "flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] transition-colors",
                   synced ? "bg-success/15 text-success" : "bg-secondary text-muted-foreground"
                 )}
               >
-                <Check size={11} /> 云端同步中
+                <Check size={11} /> 本机已保存
               </button>
-              <span className="max-w-[7rem] truncate text-sm font-medium" title={username}>
+                <span className="max-w-[7rem] truncate text-sm font-medium" title={username}>
                 {username}
               </span>
               <button
@@ -151,7 +150,7 @@ export function SiteHeader() {
           <div className="mt-2 border-t border-dashed border-border pt-3">
             {signedIn ? (
               <div className="flex items-center justify-between px-3">
-                <span className="text-sm font-medium">{username} · 已同步云端</span>
+                <span className="text-sm font-medium">{username} · 本机已保存</span>
                 <button
                   type="button"
                   onClick={() => void signOut()}
@@ -180,7 +179,7 @@ export function SiteHeader() {
 }
 
 async function signOut() {
-  await supabase.auth.signOut();
+  await signOutLocal();
 }
 
 function NavLink({ to, children }: { to: "/learning" | "/assistant" | "/glossary" | "/resources" | "/projects" | "/me"; children: React.ReactNode }) {
