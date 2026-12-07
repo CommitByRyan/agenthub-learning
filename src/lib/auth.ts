@@ -17,8 +17,6 @@ function setSession(next: Session | null): void {
   else notifySignedOut();
 }
 
-if (typeof window !== "undefined") setSession(currentSession());
-
 function emitSession(next: Session | null): boolean {
   setSession(next);
   return true;
@@ -27,6 +25,10 @@ function emitSession(next: Session | null): boolean {
 export async function signOutLocal(): Promise<void> {
   signOut();
   setSession(null);
+}
+
+export function restoreLocalSession(): void {
+  setSession(currentSession());
 }
 
 function subscribe(listener: () => void) {
